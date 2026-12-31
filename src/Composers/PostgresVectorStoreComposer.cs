@@ -5,13 +5,14 @@ using Fynydd.Umbraco.Search.Postgres.VectorStores;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Pgvector.Npgsql;
+using Umbraco.AI.Search.Core;
 using Umbraco.AI.Search.Core.VectorStore;
 using Umbraco.AI.Search.Startup;
 using Umbraco.Cms.Core.Composing;
 using Umbraco.Cms.Core.DependencyInjection;
 using Umbraco.Cms.Core.Models;
-using Umbraco.Cms.Search.Core.Configuration;
-using Umbraco.Cms.Search.Core.Services.ContentIndexing;
+using Umbraco.Cms.Core.Search.Configuration;
+using Umbraco.Cms.Core.Search.Indexing;
 
 namespace Fynydd.Umbraco.Search.Postgres.Composers;
 
@@ -55,11 +56,11 @@ public class PostgresVectorStoreComposer : IComposer
         builder.Services.AddOptions<IndexOptions>().Configure<IOptions<AiSearchIndexFilterOptions>>((options, searchOptions) =>
         {
             // A regular registration replaces the built-in content registration without scanning it.
-            options.RegisterIndex<FilteringAiVectorIndexer, FilteringAiVectorSearcher>("UmbAI_Search");
+            options.RegisterIndex<FilteringAiVectorIndexer, FilteringAiVectorSearcher>(AISearchConstants.IndexAliases.Search);
             var aliases = searchOptions.Value.Categories.Values.Select(category => category.IndexAlias);
 
             if (searchOptions.Value.DisableDefaultIndex == false)
-                aliases = aliases.Append("UmbAI_Search");
+                aliases = aliases.Append(AISearchConstants.IndexAliases.Search);
 
             foreach (var alias in aliases.Distinct(StringComparer.OrdinalIgnoreCase))
                 options.RegisterContentIndex<FilteringAiVectorIndexer, FilteringAiVectorSearcher, IPublishedContentChangeStrategy>(

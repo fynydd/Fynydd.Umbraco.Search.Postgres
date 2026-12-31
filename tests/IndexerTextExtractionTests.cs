@@ -13,7 +13,7 @@ using Umbraco.Cms.Core.PublishedCache;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Web;
 using Umbraco.Cms.Core.PropertyEditors;
-using Umbraco.Cms.Search.Core.Models.Indexing;
+using Umbraco.Cms.Core.Search.Indexing;
 // ReSharper disable UnassignedGetOnlyAutoProperty
 
 namespace Umbraco.Search.Postgres.Tests;
@@ -65,7 +65,7 @@ public sealed class IndexerTextExtractionTests
         {
             new IndexField(
                 "body",
-                new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue { Texts = ["<p>Hello <em>syntax</em></p>"] },
+                new Umbraco.Cms.Core.Search.Indexing.IndexValue { Texts = ["<p>Hello <em>syntax</em></p>"] },
                 null,
                 null)
         };

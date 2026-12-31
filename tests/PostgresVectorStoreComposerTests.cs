@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using Umbraco.AI.Search.Core.VectorStore;
 using Umbraco.Cms.Core.DependencyInjection;
-using Umbraco.Cms.Search.Core.Configuration;
+using Umbraco.Cms.Core.Search.Configuration;
 
 namespace Umbraco.Search.Postgres.Tests;
 
@@ -88,7 +88,7 @@ public sealed class PostgresVectorStoreComposerTests
     public void Compose_SuppressesPreexistingDefaultContentIndex()
     {
         var services = new ServiceCollection();
-        services.Configure<IndexOptions>(options => options.RegisterContentIndex<FilteringAiVectorIndexer, FilteringAiVectorSearcher, Umbraco.Cms.Search.Core.Services.ContentIndexing.IPublishedContentChangeStrategy>(
+        services.Configure<IndexOptions>(options => options.RegisterContentIndex<FilteringAiVectorIndexer, FilteringAiVectorSearcher, Umbraco.Cms.Core.Search.Indexing.IPublishedContentChangeStrategy>(
             "UmbAI_Search", Umbraco.Cms.Core.Models.UmbracoObjectTypes.Document));
         new PostgresVectorStoreComposer().Compose(CreateBuilder(services));
         using var provider = services.BuildServiceProvider();

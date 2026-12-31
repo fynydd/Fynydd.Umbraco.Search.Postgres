@@ -15,9 +15,10 @@ using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PublishedCache;
+using Umbraco.Cms.Core.Search;
+using Umbraco.Cms.Core.Search.Indexing;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Web;
-using Umbraco.Cms.Search.Core.Models.Indexing;
 
 namespace Umbraco.Search.Postgres.Tests;
 
@@ -78,6 +79,28 @@ public sealed class FilteringAiVectorIndexerAddOrUpdateTests
             CreateFields(Guid.NewGuid(), "Text"),
             null);
 
+        Assert.Empty(harness.VectorStore.DeletedDocuments);
+        Assert.Empty(harness.VectorStore.Upserts);
+    }
+
+    [Fact]
+    public async Task AddOrUpdateAsync_PropagatesCancellationWithoutReplacingVectors()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var harness = CreateHarness();
+        harness.Embeddings.GenerateEmbeddingsAsync(Arg.Any<Action<AIEmbeddingBuilder>>(), Arg.Any<IEnumerable<string>>(), cancellation.Token)
+            .Returns(_ =>
+            {
+                cancellation.Cancel();
+                return Task.FromCanceled<GeneratedEmbeddings<Embedding<float>>>(cancellation.Token);
+            });
+        IIndexer indexer = harness.Indexer;
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            indexer.AddOrUpdateAsync("index", Guid.NewGuid(), UmbracoObjectTypes.Document,
+                [new Variation(null, null)], CreateFields(Guid.NewGuid(), "Text"), null, cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
         Assert.Empty(harness.VectorStore.DeletedDocuments);
         Assert.Empty(harness.VectorStore.Upserts);
     }

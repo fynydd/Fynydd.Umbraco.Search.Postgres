@@ -1,4 +1,4 @@
-using Umbraco.Cms.Search.Core.Models.Indexing;
+using Umbraco.Cms.Core.Search.Indexing;
 
 namespace Fynydd.Umbraco.Search.Postgres.Extensions;
 

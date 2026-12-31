@@ -6,7 +6,8 @@ using Umbraco.AI.Core.Embeddings;
 using Umbraco.AI.Search.Core.Configuration;
 using Umbraco.AI.Search.Core.VectorStore;
 using Umbraco.Cms.Core.Models;
-using Umbraco.Cms.Search.Core.Models.Searching;
+using Umbraco.Cms.Core.Search;
+using Umbraco.Cms.Core.Search.Querying;
 
 namespace Umbraco.Search.Postgres.Tests;
 
@@ -207,6 +208,18 @@ public sealed class FilteringAiVectorSearcherTests
         Assert.Empty(result.Documents);
     }
 
+    [Fact]
+    public async Task SearchAsync_PropagatesCancellationDuringVectorSearch()
+    {
+        using var cancellation = new CancellationTokenSource();
+        ISearcher searcher = CreateSearcher(new CancellingVectorStore(cancellation));
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            searcher.SearchAsync("index", "syntax", cancellationToken: cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+    }
+
     private static FilteringAiVectorSearcher CreateSearcher(FakeVectorStore vectorStore, AIVectorSearchOptions? options = null) =>
         new(
             vectorStore,
@@ -249,6 +262,16 @@ public sealed class FilteringAiVectorSearcherTests
     {
         public override Task<IReadOnlyList<AIVectorSearchResult>> SearchAsync(string indexName, ReadOnlyMemory<float> queryVector, string? culture = null, int topK = 10, CancellationToken cancellationToken = new()) =>
             throw new InvalidOperationException("Search failed.");
+    }
+
+    private sealed class CancellingVectorStore(CancellationTokenSource cancellation) : FakeVectorStore([])
+    {
+        public override Task<IReadOnlyList<AIVectorSearchResult>> SearchAsync(string indexName, ReadOnlyMemory<float> queryVector, string? culture = null, int topK = 10, CancellationToken cancellationToken = new())
+        {
+            cancellation.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            return base.SearchAsync(indexName, queryVector, culture, topK, cancellationToken);
+        }
     }
 
     private sealed class FakeEmbeddingService : IAIEmbeddingService

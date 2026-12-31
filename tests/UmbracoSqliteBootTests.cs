@@ -1,9 +1,19 @@
+using Fynydd.Umbraco.Search.Postgres.Composers;
+using Fynydd.Umbraco.Search.Postgres.Indexers;
+using Fynydd.Umbraco.Search.Postgres.Searchers;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Umbraco.AI.Search.Core;
+using Umbraco.AI.Search.Startup;
+using Umbraco.AI.Startup.Configuration;
+using Umbraco.Cms.Core.DependencyInjection;
 using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Search;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Strings;
 using Umbraco.Cms.Core;
+using Umbraco.Cms.Search.Provider.Examine.DependencyInjection;
+using Umbraco.Cms.Search.Provider.Examine.Services;
 using Umbraco.Cms.Tests.Common.Testing;
 using Umbraco.Cms.Tests.Integration.Testing;
 
@@ -13,10 +23,13 @@ namespace Umbraco.Search.Postgres.Tests;
 [UmbracoTest(Database = UmbracoTestOptions.Database.NewSchemaPerTest, Boot = true)]
 public sealed class UmbracoSqliteBootTests : UmbracoIntegrationTest
 {
-    protected override void CustomTestSetup(Umbraco.Cms.Core.DependencyInjection.IUmbracoBuilder builder)
+    protected override void CustomTestSetup(IUmbracoBuilder builder)
     {
         base.CustomTestSetup(builder);
-        new Fynydd.Umbraco.Search.Postgres.Composers.PostgresVectorStoreComposer().Compose(builder);
+        builder.AddExamineSearchProvider();
+        new UmbracoAIComposer().Compose(builder);
+        new UmbracoAISearchComposer().Compose(builder);
+        new PostgresVectorStoreComposer().Compose(builder);
     }
 
     public UmbracoSqliteBootTests()
@@ -25,6 +38,7 @@ public sealed class UmbracoSqliteBootTests : UmbracoIntegrationTest
         InMemoryConfiguration["Tests:Database:PrepareThreadCount"] = "1";
         InMemoryConfiguration["Tests:Database:SchemaDatabaseCount"] = "1";
         InMemoryConfiguration["Tests:Database:EmptyDatabasesCount"] = "1";
+        InMemoryConfiguration["Umbraco:AI:Search:Postgres:DisableDefaultIndex"] = "true";
     }
 
     [Test]
@@ -32,6 +46,13 @@ public sealed class UmbracoSqliteBootTests : UmbracoIntegrationTest
     {
         NUnit.Framework.Assert.Multiple(() =>
         {
+            var indexers = GetRequiredService<IIndexerResolver>();
+            var searchers = GetRequiredService<ISearcherResolver>();
+
+            NUnit.Framework.Assert.That(indexers.GetIndexer(AISearchConstants.IndexAliases.Search), Is.InstanceOf<FilteringAiVectorIndexer>());
+            NUnit.Framework.Assert.That(searchers.GetSearcher(AISearchConstants.IndexAliases.Search), Is.InstanceOf<FilteringAiVectorSearcher>());
+            NUnit.Framework.Assert.That(indexers.GetIndexer(Constants.Search.IndexAliases.PublishedContent), Is.InstanceOf<IExamineIndexer>());
+            NUnit.Framework.Assert.That(searchers.GetSearcher(Constants.Search.IndexAliases.PublishedContent), Is.InstanceOf<IExamineSearcher>());
             NUnit.Framework.Assert.That(ScopeProvider, Is.Not.Null);
             NUnit.Framework.Assert.That(ScopeAccessor, Is.Not.Null);
             NUnit.Framework.Assert.That(GetRequiredService<IContentTypeService>(), Is.Not.Null);

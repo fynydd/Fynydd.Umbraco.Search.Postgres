@@ -1,6 +1,6 @@
 # Fynydd.Umbraco.Search.Postgres
 
-Postgres with pgvector storage for Umbraco 18 semantic search. This package preserves the source Umbraco.Search package's configurable indexing and search pipeline, replacing its vector storage backend with native Postgres tables and queries.
+Postgres with pgvector storage for Umbraco 19 semantic search. The provider registers its vector indexes with Umbraco's unified search alongside the default Examine indexes.
 
 ## Features
 
@@ -18,7 +18,7 @@ This package is for new installations. It does not migrate another vector store'
 
 ## Requirements
 
-- .NET 10 and Umbraco CMS 18.
+- .NET 11 and Umbraco CMS 19.
 - `Umbraco.AI.Search` and a configured AI connection/default embedding profile.
 - Postgres 13+ with pgvector 0.8.0+ installed and enabled by the administrator.
 - A database role with schema `USAGE` and `CREATE`, owning the tables this package creates.

@@ -3,11 +3,11 @@ using Umbraco.AI.Core.Embeddings;
 using Umbraco.AI.Search.Core.Configuration;
 using Umbraco.AI.Search.Core.VectorStore;
 using Umbraco.Cms.Core.Models;
-using Umbraco.Cms.Search.Core.Models.Searching;
-using Umbraco.Cms.Search.Core.Models.Searching.Faceting;
-using Umbraco.Cms.Search.Core.Models.Searching.Filtering;
-using Umbraco.Cms.Search.Core.Models.Searching.Sorting;
-using Umbraco.Cms.Search.Core.Services;
+using Umbraco.Cms.Core.Search;
+using Umbraco.Cms.Core.Search.Querying;
+using Umbraco.Cms.Core.Search.Querying.Faceting;
+using Umbraco.Cms.Core.Search.Querying.Filtering;
+using Umbraco.Cms.Core.Search.Querying.Sorting;
 using Fynydd.Umbraco.Search.Postgres.Extensions;
 // ReSharper disable ClassNeverInstantiated.Global
 // ReSharper disable RedundantArgumentDefaultValue
@@ -37,8 +37,11 @@ public sealed class FilteringAiVectorSearcher(
         AccessContext? accessContext,
         int skip,
         int take,
-        int maxSuggestions)
+        int maxSuggestions,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (string.IsNullOrWhiteSpace(query))
             return new SearchResult(0, [], [], null);
 
@@ -48,9 +51,9 @@ public sealed class FilteringAiVectorSearcher(
             var embedding = await embeddingService.GenerateEmbeddingAsync(
                 builder => builder.WithAlias("ai-search-query").AsPassThrough(),
                 query,
-                CancellationToken.None);
+                cancellationToken);
 
-            var results = (await vectorStore.SearchAsync(indexAlias, embedding.Vector, variationKey, options.Value.DefaultTopK))
+            var results = (await vectorStore.SearchAsync(indexAlias, embedding.Vector, variationKey, options.Value.DefaultTopK, cancellationToken))
                 .Where(result => result.Score >= options.Value.MinScore)
                 .Where(result => IsAccessible(result, accessContext))
                 .GroupBy(result => result.DocumentId)
@@ -76,7 +79,7 @@ public sealed class FilteringAiVectorSearcher(
 
             return new SearchResult(documents.Count, documents.Skip(skip).Take(take), [], null);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError(exception, "Vector search failed for index {IndexAlias}", indexAlias);
             return new SearchResult(0, [], [], null);

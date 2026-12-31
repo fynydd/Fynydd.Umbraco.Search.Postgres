@@ -1,6 +1,6 @@
 using System.Reflection;
 using Fynydd.Umbraco.Search.Postgres.Indexers;
-using Umbraco.Cms.Search.Core.Models.Indexing;
+using Umbraco.Cms.Core.Search.Indexing;
 
 namespace Umbraco.Search.Postgres.Tests;
 
@@ -11,7 +11,7 @@ public sealed class IndexerVariationTests
     {
         var fields = new[]
         {
-            new IndexField("body", new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue(), "en-US", null)
+            new IndexField("body", new Umbraco.Cms.Core.Search.Indexing.IndexValue(), "en-US", null)
         };
         var variations = InvokeGetVariants([new Variation("da-DK", "mobile")], fields);
 
@@ -25,9 +25,9 @@ public sealed class IndexerVariationTests
     {
         var fields = new[]
         {
-            new IndexField("body", new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue(), "en-US", null),
-            new IndexField("title", new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue(), "en-US", null),
-            new IndexField("summary", new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue(), "en-US", "mobile")
+            new IndexField("body", new Umbraco.Cms.Core.Search.Indexing.IndexValue(), "en-US", null),
+            new IndexField("title", new Umbraco.Cms.Core.Search.Indexing.IndexValue(), "en-US", null),
+            new IndexField("summary", new Umbraco.Cms.Core.Search.Indexing.IndexValue(), "en-US", "mobile")
         };
 
         var variations = InvokeGetVariants([], fields);
@@ -49,7 +49,7 @@ public sealed class IndexerVariationTests
     [Fact]
     public void FieldAppliesToVariation_AllowsInvariantFieldsForSpecificVariation()
     {
-        var field = new IndexField("body", new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue(), null, null);
+        var field = new IndexField("body", new Umbraco.Cms.Core.Search.Indexing.IndexValue(), null, null);
 
         Assert.True(InvokeFieldAppliesToVariation(field, new Variation("en-US", "mobile")));
     }
@@ -57,7 +57,7 @@ public sealed class IndexerVariationTests
     [Fact]
     public void FieldAppliesToVariation_RequiresMatchingCultureAndSegment()
     {
-        var field = new IndexField("body", new Umbraco.Cms.Search.Core.Models.Indexing.IndexValue(), "en-US", "mobile");
+        var field = new IndexField("body", new Umbraco.Cms.Core.Search.Indexing.IndexValue(), "en-US", "mobile");
 
         Assert.True(InvokeFieldAppliesToVariation(field, new Variation("en-US", "mobile")));
         Assert.False(InvokeFieldAppliesToVariation(field, new Variation("da-DK", "mobile")));

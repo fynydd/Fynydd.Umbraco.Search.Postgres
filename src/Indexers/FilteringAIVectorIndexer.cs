@@ -7,16 +7,18 @@ using Microsoft.Extensions.Options;
 using Umbraco.AI.Core.Embeddings;
 using Umbraco.AI.Core.Models;
 using Umbraco.AI.Core.Profiles;
+using Umbraco.AI.Search.Core;
 using Umbraco.AI.Search.Core.Chunking;
 using Umbraco.AI.Search.Core.Configuration;
 using Umbraco.AI.Search.Core.VectorStore;
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Blocks;
 using Umbraco.Cms.Core.Models.PublishedContent;
+using Umbraco.Cms.Core.Search;
+using Umbraco.Cms.Core.Search.Indexing;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Web;
-using Umbraco.Cms.Search.Core.Models.Indexing;
-using Umbraco.Cms.Search.Core.Services;
 using Umbraco.Extensions;
 using Fynydd.Umbraco.Search.Postgres.Extensions;
 using Fynydd.Umbraco.Search.Postgres.Services;
@@ -54,12 +56,21 @@ public partial class FilteringAiVectorIndexer(
     /// <summary>
     /// Rebuilds vector entries for an Umbraco content or media item across all supplied culture and segment variations.
     /// </summary>
-    public async Task AddOrUpdateAsync(string indexAlias, Guid id, UmbracoObjectTypes objectType, IEnumerable<Variation> variations, IEnumerable<IndexField> fields, ContentProtection? protection)
+    public async Task AddOrUpdateAsync(
+        string indexAlias,
+        Guid id,
+        UmbracoObjectTypes objectType,
+        IEnumerable<Variation> variations,
+        IEnumerable<IndexField> fields,
+        ContentProtection? protection,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (filterOptions.Value.DisableDefaultIndex && filterOptions.Value.Categories.Values.Any(category => category.IndexAlias.Equals(indexAlias, StringComparison.OrdinalIgnoreCase)) == false)
             return;
 
-        if (await profileService.HasDefaultProfileAsync((AICapability)1) == false)
+        if (await profileService.HasDefaultProfileAsync(AICapability.Embedding, cancellationToken) == false)
         {
             logger.LogDebug("No default embedding profile configured, skipping vector indexing for {IndexAlias}", indexAlias);
             return;
@@ -67,7 +78,7 @@ public partial class FilteringAiVectorIndexer(
 
         var fieldList = fields.ToList();
         var contentTypeIdKeyword = fieldList
-            .FirstOrDefault(f => f.FieldName == "Umb_ContentTypeId")
+            .FirstOrDefault(f => f.FieldName == Constants.Search.FieldNames.ContentTypeId)
             ?.Value.Keywords
             ?.FirstOrDefault();
 
@@ -97,7 +108,7 @@ public partial class FilteringAiVectorIndexer(
             }
 
             if (searchIndexDocument is null && (filterOptions.Value.DisableDefaultIndex ||
-                indexAlias.Equals("UmbAI_Search", StringComparison.OrdinalIgnoreCase) == false ||
+                indexAlias.Equals(AISearchConstants.IndexAliases.Search, StringComparison.OrdinalIgnoreCase) == false ||
                 filterOptions.Value.Categories.Values.Any(category => category.IndexAlias.Equals(indexAlias, StringComparison.OrdinalIgnoreCase))))
                 return;
         }
@@ -123,6 +134,8 @@ public partial class FilteringAiVectorIndexer(
         {
             foreach (var variation in variants)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var culture = variation.Culture;
                 var segment = variation.Segment;
                 var variationKey = AiVariationKey.Create(variation);
@@ -180,7 +193,7 @@ public partial class FilteringAiVectorIndexer(
                     var embeddings = await embeddingService.GenerateEmbeddingsAsync(
                         builder => builder.WithAlias("ai-search-indexer").AsPassThrough(),
                         chunkTexts,
-                        CancellationToken.None);
+                        cancellationToken);
 
                     if (embeddings.Count != chunkTexts.Count)
                     {
@@ -240,7 +253,7 @@ public partial class FilteringAiVectorIndexer(
 
                     logger.LogDebug("Indexed document {DocumentId} culture {Culture} segment {Segment} in {IndexAlias} ({ChunkCount} chunks)", id, culture ?? "invariant", segment ?? "invariant", indexAlias, chunkTexts.Count);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     failed = true;
                     logger.LogError(exception, "Failed to generate embeddings for document {DocumentId} culture {Culture} segment {Segment} in {IndexAlias}", id, culture ?? "invariant", segment ?? "invariant", indexAlias);
@@ -271,17 +284,18 @@ public partial class FilteringAiVectorIndexer(
                 await postgresVectorStore.ReplaceDocumentAsync(
                     indexAlias,
                     documentId,
-                    pendingUpserts.Select(pendingUpsert => new AIVectorEntry(documentId, pendingUpsert.VariationKey, pendingUpsert.ChunkIndex, pendingUpsert.Vector, pendingUpsert.Metadata)));
+                    pendingUpserts.Select(pendingUpsert => new AIVectorEntry(documentId, pendingUpsert.VariationKey, pendingUpsert.ChunkIndex, pendingUpsert.Vector, pendingUpsert.Metadata)),
+                    cancellationToken);
             }
             else
             {
-                await vectorStore.DeleteDocumentAsync(indexAlias, documentId);
+                await vectorStore.DeleteDocumentAsync(indexAlias, documentId, cancellationToken);
 
                 foreach (var pendingUpsert in pendingUpserts)
-                    await vectorStore.UpsertAsync(indexAlias, documentId, pendingUpsert.VariationKey, pendingUpsert.ChunkIndex, pendingUpsert.Vector, pendingUpsert.Metadata);
+                    await vectorStore.UpsertAsync(indexAlias, documentId, pendingUpsert.VariationKey, pendingUpsert.ChunkIndex, pendingUpsert.Vector, pendingUpsert.Metadata, cancellationToken);
             }
         }
-        catch (Exception exception) when (PostgresTransientFailure.IsTransient(exception))
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested == false && PostgresTransientFailure.IsTransient(exception))
         {
             logger.LogWarning(exception, "Skipped vector replacement for document {DocumentId} in {IndexAlias} because Postgres is unavailable", id, indexAlias);
         }
@@ -290,14 +304,14 @@ public partial class FilteringAiVectorIndexer(
     /// <summary>
     /// Deletes vector entries for the specified content identifiers from every variation in the index.
     /// </summary>
-    public async Task DeleteAsync(string indexAlias, IEnumerable<Guid> ids)
+    public async Task DeleteAsync(string indexAlias, IEnumerable<Guid> ids, CancellationToken cancellationToken = default)
     {
         try
         {
             foreach (var id in ids)
-                await vectorStore.DeleteDocumentAsync(indexAlias, id.ToString("D"));
+                await vectorStore.DeleteDocumentAsync(indexAlias, id.ToString("D"), cancellationToken);
         }
-        catch (Exception exception) when (PostgresTransientFailure.IsTransient(exception))
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested == false && PostgresTransientFailure.IsTransient(exception))
         {
             logger.LogWarning(exception, "Skipped vector deletion in {IndexAlias} because Postgres is unavailable", indexAlias);
         }
@@ -306,14 +320,14 @@ public partial class FilteringAiVectorIndexer(
     /// <summary>
     /// Clears the category table for the specified Umbraco search index alias.
     /// </summary>
-    public async Task ResetAsync(string indexAlias)
+    public async Task ResetAsync(string indexAlias, CancellationToken cancellationToken = default)
     {
         try
         {
-            await vectorStore.ResetAsync(indexAlias);
+            await vectorStore.ResetAsync(indexAlias, cancellationToken);
             logger.LogInformation("Reset vector index {IndexAlias}", indexAlias);
         }
-        catch (Exception exception) when (PostgresTransientFailure.IsTransient(exception))
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested == false && PostgresTransientFailure.IsTransient(exception))
         {
             logger.LogWarning(exception, "Skipped resetting vector index {IndexAlias} because Postgres is unavailable", indexAlias);
         }
@@ -322,16 +336,16 @@ public partial class FilteringAiVectorIndexer(
     /// <summary>
     /// Gets health and document-count metadata for the vector index.
     /// </summary>
-    public async Task<IndexMetadata> GetMetadataAsync(string indexAlias)
+    public async Task<IndexMetadata> GetMetadataAsync(string indexAlias, CancellationToken cancellationToken = default)
     {
         try
         {
             return new IndexMetadata(
-                await vectorStore.GetDocumentCountAsync(indexAlias),
+                await vectorStore.GetDocumentCountAsync(indexAlias, cancellationToken),
                 HealthStatus.Healthy,
                 "ai-vector-search-provider");
         }
-        catch (Exception exception) when (PostgresTransientFailure.IsTransient(exception))
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested == false && PostgresTransientFailure.IsTransient(exception))
         {
             logger.LogWarning(exception, "Could not read vector index metadata for {IndexAlias} because Postgres is unavailable", indexAlias);
 
@@ -723,7 +737,7 @@ public partial class FilteringAiVectorIndexer(
     }
 
     /// <summary>
-    /// Extracts Markdown search text from a template, boosted Examine text ranks, or nested block lists.
+    /// Extracts Markdown search text from a template, ranked search fields, or nested block lists.
     /// </summary>
     private List<SearchTextPart> ExtractTextFromFields(IEnumerable<IndexField>? fields, SearchIndexDocument? searchIndexDocument, IPublishedContent? content)
     {
