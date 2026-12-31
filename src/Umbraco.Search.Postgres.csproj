@@ -7,9 +7,9 @@
         <Title>Umbraco Semantic Search Postgres Provider</Title>
         <RootNamespace>Fynydd.Umbraco.Search.Postgres</RootNamespace>
 
-        <AssemblyVersion>19.0.0</AssemblyVersion>
-        <FileVersion>19.0.0</FileVersion>
-        <PackageVersion>19.0.0</PackageVersion>
+        <AssemblyVersion>19.0.1</AssemblyVersion>
+        <FileVersion>19.0.1</FileVersion>
+        <PackageVersion>19.0.1</PackageVersion>
 
         <PackageId>fynydd.umbraco.search.postgres</PackageId>
         <Authors>Fynydd LLC</Authors>
@@ -29,7 +29,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Lucene.Net.Analysis.Common" Version="4.8.0-beta00018" />
+        <PackageReference Include="Examine.Lucene" Version="4.0.1" />
         <PackageReference Include="Npgsql" Version="11.0.0" />
         <PackageReference Include="Pgvector" Version="0.3.2" />
         <PackageReference Include="ReverseMarkdown" Version="6.5.1" />
